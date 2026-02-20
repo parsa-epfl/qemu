@@ -64,12 +64,20 @@ struct PDESEngine {
     bool master_init;
 
     // V2 timer impl
+    // TODO all these bools need a lock
     QEMUBH *pause_bh;
     bool needs_to_checkpoint;
     bool notified_neighbors;
     char checkpoint_name[10006];
     // TODO this is specific to wwt, needs to be fixed
     uint64_t checkpoint_quantum_round;
+    QEMUBH *boundry_checkpoint_bh;
+
+    // exit changes
+    bool notified_neighbors_for_exit;
+    int ready_to_exit_neighbors;
+    bool permitted_to_exit;
+    bool ready_to_exit;
 };
 
 PDESEngine *pdes_engine_create(
@@ -85,6 +93,7 @@ PDESEngine *pdes_engine_create(
     bool master
 );
 void pdes_engine_destroy(PDESEngine *engine);
+void notify_neighbours_of_end(PDESEngine *engine);
 int pdes_engine_send(PDESEngine *engine, Message *msg);
 void pdes_engine_poll(void *opaque);
 
@@ -128,7 +137,6 @@ struct PDESWWT{
     // Timer to check sync status without blocking
     QEMUTimer *sync_check_timer;
     bool finished_quantum;
-    QEMUBH *boundry_checkpoint_bh;
 
     
 };
@@ -173,5 +181,8 @@ int send_initiate_checkpoint_message(PDESEngine *engine);
 void sync_count_increment(GHashTable *table, uint64_t round);
 int sync_count_get(GHashTable *table, uint64_t round);
 void finish_initiate_checkpoint(PDESEngine *engine);
+
+void destroy_strategy();
+bool can_stop(PDESEngine *engine);
 
 #endif

@@ -36,6 +36,8 @@
 #include "tcg-accel-ops.h"
 #include "tcg-accel-ops-rr.h"
 #include "tcg-accel-ops-icount.h"
+#include "qemu/seqlock.h"
+#include "softmmu/timers-state.h"
 
 #ifdef CONFIG_LIBQFLEX
 #include "middleware/libqflex/libqflex-module.h"
