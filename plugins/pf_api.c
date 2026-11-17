@@ -30,6 +30,11 @@
 #include "hw/boards.h"
 #include "exec/cpu-common.h"
 #include "hw/core/cpu.h"
+#include "net/pdes-engine.h"
+#include "qemu/main-loop.h"
+#include "block/aio.h"
+#include "migration/snapshot.h"
+#include "migration/bxdb_checkpoint.h"
 
 /* Callback function pointers - global for access from other files */
 qemu_plugin_vcpu_branch_resolved_cb_t pf_br_cb = NULL;
@@ -265,5 +270,26 @@ bool qemu_plugin_register_plugin_quantum_generation_increment_variable(
     return false;
 }
 
+
+/* Same entry points as fw-qemu's: the WormCache plugin links against them, and the timing run loads the plugin
+ * for its bx_* statistics. Only the FW binary ever reaches them, but the symbols must resolve here too. */
+static void do_notify_fully_warmed_bh(void *opaque) {
+  if (pdes_link_count() == 0) {
+    save_snapshot("init_warmed", true, NULL, false, NULL, SNAPSHOT_FORMAT_EXTERNAL_INCREMENTAL_BASE, NULL);
+    bxdb_ckpt_shutdown();
+    exit(0);
+  } else {
+    finish_initiate_checkpoint();
+  }
+}
+
+void qemu_plugin_notify_fully_warmed(void){
+  aio_bh_schedule_oneshot(qemu_get_aio_context(), do_notify_fully_warmed_bh, NULL);
+}
+
+void qemu_plugin_pdes_fw_complete(void){
+  if (pdes_link_count() == 0) { bxdb_ckpt_shutdown(); exit(0); }
+  pdes_engine_fw_complete();
+}
 
 #endif /* CONFIG_USER_ONLY */
