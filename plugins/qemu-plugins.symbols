@@ -70,4 +70,6 @@
   qemu_plugin_register_record_statistics_cb;
   qemu_plugin_on_exit;
   qemu_plugin_get_timing_info;
+  qemu_plugin_notify_fully_warmed;
+  qemu_plugin_pdes_fw_complete;
 };
