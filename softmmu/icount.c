@@ -45,6 +45,11 @@
 #endif
 
 
+#ifdef CONFIG_LIBQFLEX
+#include "middleware/libqflex/libqflex-module.h"
+#include "middleware/libqflex/libqflex.h"
+#endif
+
 /*
  * ICOUNT: Instruction Counter
  *
@@ -254,10 +259,31 @@ int64_t icount_round(int64_t count)
     return (count + (1 << shift) - 1) >> shift;
 }
 
+/* Flexus must account for idle time through timed drives and ticks too. */
+static bool icount_flexus_owns_time(void)
+{
+#ifdef CONFIG_LIBQFLEX
+    return qemu_libqflex_state.is_running &&
+           qemu_libqflex_state.mode == MODE_TIMING;
+#else
+    return false;
+#endif
+}
+
 static void icount_warp_rt(void)
 {
     unsigned seq;
     int64_t warp_start;
+
+    if (icount_flexus_owns_time()) {
+        /* Discard any warp armed before Flexus took ownership of time. */
+        seqlock_write_lock(&timers_state.vm_clock_seqlock,
+                           &timers_state.vm_clock_lock);
+        timers_state.vm_clock_warp_start = -1;
+        seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                             &timers_state.vm_clock_lock);
+        return;
+    }
 
     /*
      * The icount_warp_timer is rescheduled soon after vm_clock_warp_start
@@ -321,6 +347,11 @@ void icount_start_warp_timer(void)
     int64_t deadline;
 
     assert(icount_enabled());
+
+    /* Never skip idle cycles that Flexus needs to simulate and count. */
+    if (icount_flexus_owns_time()) {
+        return;
+    }
 
     /*
      * Nothing to do if the VM is stopped: QEMU_CLOCK_VIRTUAL timers
