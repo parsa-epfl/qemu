@@ -348,11 +348,6 @@ void icount_start_warp_timer(void)
 
     assert(icount_enabled());
 
-    /* Never skip idle cycles that Flexus needs to simulate and count. */
-    if (icount_flexus_owns_time()) {
-        return;
-    }
-
     /*
      * Nothing to do if the VM is stopped: QEMU_CLOCK_VIRTUAL timers
      * do not fire, so computing the deadline does not make sense.
