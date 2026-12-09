@@ -1,12 +1,12 @@
-# CLAUDE.md — qemu/
+# CLAUDE.md — timing-qemu/
 
 @MULTI_NODE.md
 
-This is a **submodule** of the QFlex simulator. The parent repo is at `..`; its [CLAUDE.md](../CLAUDE.md) describes the four-phase pipeline, sampling vocabulary, and binary layout. Read it for context; this file documents only what's specific to *qemu/*.
+This is a **submodule** of the QFlex simulator. The parent repo is at `..`; its [CLAUDE.md](../CLAUDE.md) describes the four-phase pipeline, sampling vocabulary, and binary layout. Read it for context; this file documents only what's specific to *timing-qemu/*.
 
 ## What this submodule is
 
-A **PARSA-EPFL fork of upstream QEMU**, built **with** `--enable-libqflex --enable-snapvm-external`. This is the **timing QEMU** — distinct from the "fast" fork at [../parallel-qemu/](../parallel-qemu/).
+A **PARSA-EPFL fork of upstream QEMU**, built **with** `--enable-libqflex --enable-snapvm-external`. This is the **timing QEMU** — distinct from the "fast" fork at [../fw-qemu/](../fw-qemu/).
 
 > **Important: this file documents only the QFlex-specific delta from upstream QEMU.** Don't re-document upstream QEMU here.
 
@@ -14,13 +14,13 @@ The job of this binary is mostly to commit instructions in lockstep with the [Fl
 
 ## Role in QFlex
 
-**Phase 4 (timing simulation) only.** Once [WormCacheQFlex](../WormCacheQFlex/) has produced per-sampling-unit checkpoints during functional warming, this binary is invoked once per unit (the parent splits work into partitions for parallelism). For each unit it:
+**Phase 4 (timing simulation) only.** Once [WormCache](../WormCache/) has produced per-sampling-unit checkpoints during functional warming, this binary is invoked once per unit (the parent splits work into partitions for parallelism). For each unit it:
 
 1. Loads the FW checkpoint (via `snapvm-external`).
 2. Runs Flexus's per-unit detailed-warming prefix.
 3. Runs the actual measurement segment, with Flexus driving timing.
 
-After build, parent stages this binary at `<parent>/qemu-saved/build/qemu-system-aarch64` and `set_up_folders()` copies it into per-experiment `run/` as **`vanilla-qemu-system-aarch64`** ([../commands/config.py:298-303](../commands/config.py#L298)). "Vanilla" here means **non-parallel**, **not** unpatched — this binary is heavily patched.
+After build, parent stages this binary at `<parent>/timing-qemu-saved/build/qemu-system-aarch64` and `set_up_folders()` copies it into per-experiment `run/` as **`vanilla-qemu-system-aarch64`** ([../commands/config.py](../commands/config.py)). "Vanilla" here means **non-parallel**, **not** unpatched — this binary is heavily patched.
 
 ## What's QFlex-specific
 
@@ -49,37 +49,36 @@ After build, parent stages this binary at `<parent>/qemu-saved/build/qemu-system
 
 ### `net/pdes-*.c` — PDES networking
 
-The same multi-node PDES networking stack as in [../parallel-qemu/](../parallel-qemu/), including the Wisconsin Wind Tunnel (WWT) synchronisation protocol in `net/pdes-wwt.c`. The two forks are kept in sync on these files. See [../parallel-qemu/CLAUDE.md](../parallel-qemu/CLAUDE.md) for the file-by-file breakdown.
+The multi-node PDES networking stack from [../qemu-pdes/](../qemu-pdes/) (`net/pdes-*.c`, including the Wisconsin Wind Tunnel (WWT) synchronisation protocol in `pdes-wwt.c`), compiled into this fork as into [../fw-qemu/](../fw-qemu/). See [../fw-qemu/CLAUDE.md](../fw-qemu/CLAUDE.md) for the file-by-file breakdown.
 
 ## Build
 
 From the parent repo:
 
 ```sh
-make qemu-config MODE=release          # or MODE=debug
-make qemu-build MODE=release           # MODE must match what was passed to qemu-config
+make timing-qemu-config MODE=release   # or MODE=debug
+make timing-qemu-build MODE=release    # MODE must match what was passed to timing-qemu-config
 ```
 
-This passes `--enable-libqflex --enable-snapvm-external` to configure. Output: `build/qemu-system-aarch64`. Parent stages it under `qemu-saved/build/`.
+This passes `--enable-libqflex --enable-snapvm-external` to configure. Output: `build/qemu-system-aarch64`. Parent stages it under `timing-qemu-saved/build/`.
 
 ## Public interface to the rest of QFlex
 
 - **To Flexus:** via [middleware/libqflex/libqflex-legacy-api.h](middleware/libqflex/libqflex-legacy-api.h) — bidirectional in-process function-pointer API. See [middleware/CLAUDE.md](middleware/CLAUDE.md) for the full surface.
-- **To the QFlex orchestrator:** standard QEMU CLI plus Flexus shared-object paths. The parent's `set_up_folders()` symlinks `/home/dev/qflex/kraken_out/lib{knotty,semi}kraken.so` (hard-coded — see [../commands/config.py:319-326](../commands/config.py#L319)).
-- **To checkpoints:** `snapvm-external` exposes save/load APIs that bypass QEMU's internal snapshot path (file-based, not block-device-internal). Used to import FW checkpoints from [../WormCacheQFlex/](../WormCacheQFlex/) into the timing phase.
+- **To the QFlex orchestrator:** standard QEMU CLI plus Flexus shared-object paths. The parent's `set_up_folders()` copies the simulators from `kraken_out/` (`KRAKEN_FOLDERS` in [../commands/config.py](../commands/config.py)).
+- **To checkpoints:** `snapvm-external` exposes save/load APIs that bypass QEMU's internal snapshot path (file-based, not block-device-internal). Used to import FW checkpoints from [../WormCache/](../WormCache/) into the timing phase.
 
 ## Conventions and gotchas
 
 - **All recent commits are PARSA-specific** — icount-vs-Flexus reconciliation, multi-node engine load races, deadline warping, etc. Don't `git pull --rebase` from upstream QEMU without expecting heavy conflicts.
-- **Two forks, kept in sync on PDES.** Changes to `net/pdes-*.c` here likely need to be mirrored in [../parallel-qemu/](../parallel-qemu/) and vice versa.
+- **One PDES source for two forks.** `net/pdes-*.c` lives in [../qemu-pdes/](../qemu-pdes/); change it there and rebuild both forks.
 - **The middleware sub-submodule has a `.gitmodules` quirk** — see [middleware/CLAUDE.md](middleware/CLAUDE.md). Don't blindly `git submodule update --remote`.
-- **Hard-coded `/home/dev/qflex/kraken_out/` path** in the parent assumes the in-container layout — works in the dev image, breaks on the host.
-- The submodule lives on branch `feature/multi-node`.
+- **`kraken_out/` lookup** in the parent (`./kraken_out` or the in-container `/home/dev/qflex/kraken_out`) assumes the parent's layout.
 
 ## See also
 
 - [../CLAUDE.md](../CLAUDE.md) — qflex root: four-phase pipeline, `ExperimentContext`, build commands, multi-node config.
 - [middleware/CLAUDE.md](middleware/CLAUDE.md) — the embedded QEMU↔Flexus shim. Read this for the actual API surface (`FLEXUS_API_t` / `QEMU_API_t`).
 - [../flexus/CLAUDE.md](../flexus/CLAUDE.md) — the timing model that this QEMU `dlopen`s via the middleware.
-- [../parallel-qemu/CLAUDE.md](../parallel-qemu/CLAUDE.md) — the *other* QEMU fork (fast). PDES networking is kept in sync between the two.
-- [../WormCacheQFlex/CLAUDE.md](../WormCacheQFlex/CLAUDE.md) — produces the FW checkpoints this QEMU loads via `snapvm-external` at the start of the timing phase.
+- [../fw-qemu/CLAUDE.md](../fw-qemu/CLAUDE.md) — the *other* QEMU fork (fast). Both compile the PDES code from [../qemu-pdes/](../qemu-pdes/).
+- [../WormCache/CLAUDE.md](../WormCache/CLAUDE.md) — produces the FW checkpoints this QEMU loads via `snapvm-external` at the start of the timing phase.
