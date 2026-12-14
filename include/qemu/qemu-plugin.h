@@ -745,6 +745,10 @@ PF_API bool qemu_plugin_register_event_loop_poll_cb(
     qemu_plugin_event_loop_poll_cb_t cb);
 PF_API bool qemu_plugin_register_flushing_local_tlb_cb(
     qemu_plugin_flushing_local_tlb_t cb);
+
+PF_API void qemu_plugin_notify_fully_warmed(void);
+
+PF_API void qemu_plugin_pdes_fw_complete(void);
 PF_API bool qemu_plugin_register_loadvm_cb(qemu_plugin_snapshot_cb_t cb);
 PF_API bool qemu_plugin_register_periodic_check_cb(
     qemu_plugin_periodic_check_cb_t cb);
